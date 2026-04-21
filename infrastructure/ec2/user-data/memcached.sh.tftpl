@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+
+yum update -y
+yum install -y memcached
+
+sed -i 's/^-l 127.0.0.1/-l 0.0.0.0/' /etc/sysconfig/memcached || true
+
+systemctl enable memcached
+systemctl restart memcached

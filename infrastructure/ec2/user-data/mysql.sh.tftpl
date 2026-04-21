@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+
+DB_NAME="${db_name}"
+DB_USERNAME="${db_username}"
+DB_PASSWORD="${db_password}"
+DB_SEED_S3_URI="${db_seed_s3_uri}"
+
+yum update -y
+yum install -y mariadb-server awscli
+
+sed -i 's/^bind-address.*/bind-address=0.0.0.0/' /etc/my.cnf.d/mariadb-server.cnf || true
+
+systemctl enable mariadb
+systemctl start mariadb
+
+mysql -uroot <<SQL
+CREATE DATABASE IF NOT EXISTS \`${db_name}\`;
+CREATE USER IF NOT EXISTS '${db_username}'@'%' IDENTIFIED BY '${db_password}';
+GRANT ALL PRIVILEGES ON \`${db_name}\`.* TO '${db_username}'@'%';
+FLUSH PRIVILEGES;
+SQL
+
+if [[ -n "${db_seed_s3_uri}" ]]; then
+  aws s3 cp "${db_seed_s3_uri}" /tmp/db_seed.sql
+  mysql -uroot "${db_name}" < /tmp/db_seed.sql
+fi
+
+systemctl restart mariadb

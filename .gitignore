@@ -1,0 +1,27 @@
+# Terraform
+.terraform/
+terraform.tfstate
+terraform.tfstate.*
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+!configs/.env.example
+*.pem
+*.key
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Logs / temp
+*.log
+tmp/
+dist/

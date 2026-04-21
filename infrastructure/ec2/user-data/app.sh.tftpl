@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+
+ARTIFACT_BUCKET="${artifact_bucket}"
+ARTIFACT_KEY="${artifact_key}"
+APP_CONFIG_S3_URI="${app_config_s3_uri}"
+
+yum update -y
+yum install -y java-1.8.0-amazon-corretto awscli curl tar
+
+id -u tomcat >/dev/null 2>&1 || useradd --system --shell /sbin/nologin tomcat
+
+TOMCAT_VERSION="9.0.89"
+TOMCAT_DIR="/opt/tomcat"
+curl -fsSL "https://archive.apache.org/dist/tomcat/tomcat-9/v${TOMCAT_VERSION}/bin/apache-tomcat-${TOMCAT_VERSION}.tar.gz" -o /tmp/tomcat.tar.gz
+mkdir -p "${TOMCAT_DIR}"
+tar -xzf /tmp/tomcat.tar.gz --strip-components=1 -C "${TOMCAT_DIR}"
+chown -R tomcat:tomcat "${TOMCAT_DIR}"
+
+cat >/etc/systemd/system/tomcat.service <<'EOF'
+[Unit]
+Description=Apache Tomcat
+After=network.target
+
+[Service]
+Type=forking
+User=tomcat
+Group=tomcat
+Environment=JAVA_HOME=/usr/lib/jvm/jre-1.8.0-amazon-corretto.x86_64
+Environment=CATALINA_PID=/opt/tomcat/temp/tomcat.pid
+Environment=CATALINA_HOME=/opt/tomcat
+Environment=CATALINA_BASE=/opt/tomcat
+ExecStart=/opt/tomcat/bin/startup.sh
+ExecStop=/opt/tomcat/bin/shutdown.sh
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+aws s3 cp "s3://${artifact_bucket}/${artifact_key}" /tmp/ROOT.war
+rm -rf "${TOMCAT_DIR}/webapps/ROOT" "${TOMCAT_DIR}/webapps/ROOT.war"
+cp /tmp/ROOT.war "${TOMCAT_DIR}/webapps/ROOT.war"
+chown tomcat:tomcat "${TOMCAT_DIR}/webapps/ROOT.war"
+chmod +x "${TOMCAT_DIR}/bin/"*.sh
+
+systemctl daemon-reload
+systemctl enable tomcat
+systemctl start tomcat
+
+if [[ -n "${app_config_s3_uri}" ]]; then
+  for _ in {1..30}; do
+    if [[ -d "${TOMCAT_DIR}/webapps/ROOT/WEB-INF/classes" ]]; then
+      aws s3 cp "${app_config_s3_uri}" "${TOMCAT_DIR}/webapps/ROOT/WEB-INF/classes/application.properties"
+      chown tomcat:tomcat "${TOMCAT_DIR}/webapps/ROOT/WEB-INF/classes/application.properties"
+      systemctl restart tomcat
+      break
+    fi
+    sleep 10
+  done
+fi

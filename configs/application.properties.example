@@ -1,0 +1,12 @@
+jdbc.driverClassName=com.mysql.jdbc.Driver
+jdbc.url=jdbc:mysql://db.internal.example:3306/accounts?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull
+jdbc.username=appuser
+jdbc.password=change-me
+
+memcached.active.host=mc.internal.example
+memcached.active.port=11211
+
+rabbitmq.address=rmq.internal.example
+rabbitmq.port=5672
+rabbitmq.username=appuser
+rabbitmq.password=change-me

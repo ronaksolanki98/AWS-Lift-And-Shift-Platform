@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+exec > >(tee /var/log/user-data.log | logger -t user-data -s 2>/dev/console) 2>&1
+
+RABBITMQ_USERNAME="${rabbitmq_username}"
+RABBITMQ_PASSWORD="${rabbitmq_password}"
+
+yum update -y
+yum install -y socat wget
+wget -q https://packagecloud.io/install/repositories/rabbitmq/erlang/script.rpm.sh -O /tmp/erlang-repo.sh
+bash /tmp/erlang-repo.sh
+wget -q https://packagecloud.io/install/repositories/rabbitmq/rabbitmq-server/script.rpm.sh -O /tmp/rabbitmq-repo.sh
+bash /tmp/rabbitmq-repo.sh
+yum install -y erlang rabbitmq-server
+
+cat >/etc/rabbitmq/rabbitmq.conf <<EOF
+loopback_users.guest = false
+EOF
+
+systemctl enable rabbitmq-server
+systemctl start rabbitmq-server
+
+if ! rabbitmqctl list_users | grep -q "^${rabbitmq_username}[[:space:]]"; then
+  rabbitmqctl add_user "${rabbitmq_username}" "${rabbitmq_password}"
+fi
+
+rabbitmqctl set_user_tags "${rabbitmq_username}" administrator
+rabbitmqctl set_permissions -p / "${rabbitmq_username}" ".*" ".*" ".*"
+systemctl restart rabbitmq-server
